@@ -1,159 +1,489 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Echo-Chamber Simulation</title>
-  <script src="https://cdn.plot.ly/plotly-2.29.1.min.js"></script>
-  <style>
-    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 24px; color: #222; }
-    h1 { font-size: 1.4rem; margin: 0 0 8px; }
-    .row { display: grid; grid-template-columns: 1fr 3fr; gap: 16px; margin-top: 16px; }
-    .controls { display: grid; gap: 16px; }
-    .control { display: grid; grid-template-columns: 140px 1fr 70px; gap: 12px; align-items: center; }
-    .control input[type="range"] { width: 100%; }
-    .stat { font-weight: 600; margin-top: 10px; }
-    .small { color: #555; font-size: 0.9rem; }
-    .pill { display:inline-block; background:#f5f5f5; padding:2px 8px; border-radius:999px; margin-left:6px; }
-    #plot { width: 100%; height: 480px; }
-    @media (max-width: 900px) { .row { grid-template-columns: 1fr; } }
-  </style>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Echo‑Chamber Simulation</title>
+<script src="https://cdn.plot.ly/plotly-2.29.1.min.js"></script>
+<style>
+  :root { --fg:#222; --muted:#666; --bg:#fff; --accent:#1f77b4; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin:24px; color:var(--fg); background:var(--bg); }
+  h1 { font-size:1.5rem; margin:0 0 8px; }
+  p.small { color:var(--muted); margin:0 0 12px; }
+  .tabs { display:flex; gap:8px; margin:10px 0 16px; flex-wrap:wrap; }
+  .tabs button { border:1px solid #ddd; background:#f7f7f7; color:#333; padding:8px 12px; border-radius:6px; cursor:pointer; }
+  .tabs button.active { background:#e9f2ff; border-color:#cfe3ff; color:#0b3d91; }
+  .tab { display:none; }
+  .tab.active { display:block; }
+  .row { display:grid; grid-template-columns: 1fr 3fr; gap:16px; }
+  .controls { display:grid; gap:14px; align-content:start; }
+  .control { display:grid; grid-template-columns: 150px 1fr 72px; gap:12px; align-items:center; }
+  .control input[type="range"] { width:100%; }
+  .stat { font-weight:600; margin-top:6px; }
+  #plot-exposure, #plot-utility, #plot-platform, #plot-dyn-left, #plot-dyn-right { width:100%; height:480px; }
+  .dyn-grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  .spacer { height:6px; }
+  @media (max-width: 980px){ .row, .dyn-grid { grid-template-columns: 1fr; } }
+</style>
 </head>
 <body>
-  <h1>Echo‑Chamber Simulation</h1>
-  <div class="small">
-    Exposure density: <span class="pill">f(x) ∝ g(x) · exp(−κ·|x − xᵢ|)</span>
-    with g(x|xᵢ) = ½·(1 + h·xᵢ·x), x ∈ [−1,1]
-  </div>
 
+<h1>Echo‑Chamber Simulation</h1>
+<p class="small">
+  Core equations (all client‑side): 
+  <span style="background:#f5f5f5;border-radius:999px;padding:2px 8px;margin-left:6px;">
+    f(x) ∝ g(x)·exp(−κ·|x − xᵢ|), with g(x|xᵢ)=½(1+h·xᵢ·x), x∈[−1,1]
+  </span>
+</p>
+
+<!-- Tabs -->
+<div class="tabs">
+  <button class="active" data-tab="exposure">Exposure & LM</button>
+  <button data-tab="utility">User Utility</button>
+  <button data-tab="platform">Platform Objective</button>
+  <button data-tab="dynamics">Polarization Dynamics (animated)</button>
+</div>
+
+<!-- ===================== TAB: Exposure & LM ===================== -->
+<section id="tab-exposure" class="tab active">
   <div class="row">
     <div class="controls">
       <div class="control">
-        <label for="xi">User ideology xᵢ</label>
+        <label>User ideology xᵢ</label>
         <input id="xi" type="range" min="-1" max="1" step="0.01" value="0.60" />
         <span id="xiVal">0.60</span>
       </div>
       <div class="control">
-        <label for="kappa">Algorithm intensity κ</label>
+        <label>Algorithm intensity κ</label>
         <input id="kappa" type="range" min="0" max="5" step="0.05" value="1.00" />
         <span id="kappaVal">1.00</span>
       </div>
       <div class="control">
-        <label for="h">Homophily h</label>
+        <label>Homophily h</label>
         <input id="h" type="range" min="0" max="1" step="0.01" value="0.20" />
         <span id="hVal">0.20</span>
       </div>
-
       <div class="stat" id="lmAct">LMᵢ (actual): …</div>
       <div class="stat" id="lmPot">LMᵢ (potential): …</div>
       <div class="stat" id="lmWedge">ΔLM (ranking wedge): …</div>
-      <div class="small">
-        Like‑Minded Share (LM): share of shown content aligned with the user’s side (sign of x).
-        Potential = inventory‑only (κ=0). Wedge = actual − potential.
-      </div>
+      <p class="small">
+        LM = like‑minded share. Potential = inventory‑only (κ=0). Wedge = actual − potential.
+      </p>
     </div>
+    <div id="plot-exposure"></div>
+  </div>
+</section>
 
-    <div id="plot"></div>
+<!-- ===================== TAB: User Utility ===================== -->
+<section id="tab-utility" class="tab">
+  <div class="row">
+    <div class="controls">
+      <div class="control">
+        <label>User ideology xᵢ</label>
+        <input id="xi_u" type="range" min="-1" max="1" step="0.01" value="0.60" />
+        <span id="xi_uVal">0.60</span>
+      </div>
+      <div class="control">
+        <label>α (congruence)</label>
+        <input id="alpha" type="range" min="0" max="3" step="0.05" value="1.00" />
+        <span id="alphaVal">1.00</span>
+      </div>
+      <div class="control">
+        <label>β (quality weight)</label>
+        <input id="beta" type="range" min="0" max="3" step="0.05" value="1.00" />
+        <span id="betaVal">1.00</span>
+      </div>
+      <div class="control">
+        <label>ρ (quality tilt)</label>
+        <input id="rho" type="range" min="-1" max="1" step="0.05" value="0.00" />
+        <span id="rhoVal">0.00</span>
+      </div>
+      <div class="control">
+        <label>γ·cost (baseline)</label>
+        <input id="gamma" type="range" min="0" max="2" step="0.05" value="0.00" />
+        <span id="gammaVal">0.00</span>
+      </div>
+      <p class="small">
+        Utility: U(x)= α·match(xᵢ,x) + β·q(x) − γ·cost. 
+        Here match(xᵢ,x)= −|x−xᵢ|; q(x)= 1 + ρ·(|x| − 0.5). Logistic p(click)=1/(1+e^{−U}).
+      </p>
+    </div>
+    <div id="plot-utility"></div>
+  </div>
+</section>
+
+<!-- ===================== TAB: Platform Objective ===================== -->
+<section id="tab-platform" class="tab">
+  <div class="row">
+    <div class="controls">
+      <div class="control">
+        <label>User ideology xᵢ</label>
+        <input id="xi_p" type="range" min="-1" max="1" step="0.01" value="0.60" />
+        <span id="xi_pVal">0.60</span>
+      </div>
+      <div class="control">
+        <label>κ (ranking strength)</label>
+        <input id="kappa_p" type="range" min="0" max="5" step="0.05" value="1.00" />
+        <span id="kappa_pVal">1.00</span>
+      </div>
+      <div class="control">
+        <label>h (homophily)</label>
+        <input id="h_p" type="range" min="0" max="1" step="0.01" value="0.20" />
+        <span id="h_pVal">0.20</span>
+      </div>
+      <div class="control">
+        <label>α (congruence)</label>
+        <input id="alpha_p" type="range" min="0" max="3" step="0.05" value="1.00" />
+        <span id="alpha_pVal">1.00</span>
+      </div>
+      <div class="control">
+        <label>β (quality)</label>
+        <input id="beta_p" type="range" min="0" max="3" step="0.05" value="1.00" />
+        <span id="beta_pVal">1.00</span>
+      </div>
+      <div class="control">
+        <label>ρ (quality tilt)</label>
+        <input id="rho_p" type="range" min="-1" max="1" step="0.05" value="0.00" />
+        <span id="rho_pVal">0.00</span>
+      </div>
+      <div class="control">
+        <label>λ (diversity penalty)</label>
+        <input id="lambda_p" type="range" min="0" max="0.5" step="0.01" value="0.00" />
+        <span id="lambda_pVal">0.00</span>
+      </div>
+      <div class="stat" id="platform_clicks">E[click] = …</div>
+      <div class="stat" id="platform_obj">Objective = E[click] − λ·|LM−0.5| = …</div>
+      <p class="small">
+        p(click)=1/(1+e^{−U(x)}), U(x)=α·(−|x−xᵢ|)+β·q(x).  
+        Objective ≈ expected clicks under ranked exposure − λ·|LM−0.5|.
+      </p>
+    </div>
+    <div id="plot-platform"></div>
+  </div>
+</section>
+
+<!-- ===================== TAB: Polarization Dynamics (animated) ===================== -->
+<section id="tab-dynamics" class="tab">
+  <div class="controls" style="margin-bottom:8px;">
+    <div class="control">
+      <label>Initial |xᵢ| (both sides)</label>
+      <input id="x0_d" type="range" min="0" max="0.9" step="0.01" value="0.40" />
+      <span id="x0_dVal">0.40</span>
+    </div>
+    <div class="control">
+      <label>κ (ranking)</label>
+      <input id="kappa_d" type="range" min="0" max="5" step="0.05" value="1.50" />
+      <span id="kappa_dVal">1.50</span>
+    </div>
+    <div class="control">
+      <label>h (homophily)</label>
+      <input id="h_d" type="range" min="0" max="1" step="0.01" value="0.20" />
+      <span id="h_dVal">0.20</span>
+    </div>
+    <div class="control">
+      <label>δ (update speed)</label>
+      <input id="delta_d" type="range" min="0" max="0.5" step="0.01" value="0.10" />
+      <span id="delta_dVal">0.10</span>
+    </div>
+    <div class="control">
+      <label>p (extremity power)</label>
+      <input id="power_d" type="range" min="1" max="3" step="0.1" value="1.5" />
+      <span id="power_dVal">1.5</span>
+    </div>
+    <div class="control">
+      <label>Steps (frames)</label>
+      <input id="steps_d" type="range" min="10" max="200" step="5" value="80" />
+      <span id="steps_dVal">80</span>
+    </div>
+    <div class="control" style="grid-template-columns: 150px auto auto;">
+      <label>Controls</label>
+      <div>
+        <button id="playBtn">▶ Play</button>
+        <button id="pauseBtn">⏸ Pause</button>
+        <button id="resetBtn">⟲ Reset</button>
+      </div>
+      <span id="timeLabel">t = 0</span>
+    </div>
+    <p class="small">
+      Dynamics (illustrative): draw “extremity signal” φ(x)=sign(x)·|x|^p from exposure, update xᵢ^{t+1}=xᵢ^t + δ·E[φ(x) | exposure_t].  
+      This creates a **gif‑like** animation as frames play.
+    </p>
   </div>
 
-  <script>
-    // ---- grid over x ∈ [-1, 1]
-    const N = 800;
-    const xs = Array.from({length: N}, (_, i) => -1 + (2*i)/(N-1));
-    const dx = xs[1] - xs[0];
+  <div class="dyn-grid">
+    <div id="plot-dyn-left"></div>
+    <div id="plot-dyn-right"></div>
+  </div>
+</section>
 
-    // trapezoid integral of y over xs
-    function trapz(y, x=xs) {
-      let s = 0;
-      for (let i = 1; i < y.length; i++) s += (y[i-1] + y[i]) * (x[i] - x[i-1]) / 2;
-      return s;
+<script>
+  // ---------- Shared numeric helpers ----------
+  const N = 800;
+  const xs = Array.from({length: N}, (_, i) => -1 + (2*i)/(N-1));
+  function trapz(y, x=xs){ let s=0; for(let i=1;i<y.length;i++){ s += (y[i-1]+y[i])*(x[i]-x[i-1])/2; } return s; }
+  function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+
+  // Supply with homophily
+  function gHomophily(x, xi, h){ return Math.max(0, 0.5*(1 + h*xi*x)); }
+
+  // Exposure density f(x) ∝ g(x|xi)*exp(-kappa*|x-xi|)
+  function exposureDensity(xi, kappa, h){
+    const un = xs.map(x => gHomophily(x, xi, h) * Math.exp(-kappa * Math.abs(x - xi)));
+    const Z = trapz(un);
+    return un.map(v => v / (Z>0?Z:1));
+  }
+  // Potential exposure (κ=0)
+  function exposurePotential(xi, h){
+    const un = xs.map(x => gHomophily(x, xi, h));
+    const Z = trapz(un);
+    return un.map(v => v / (Z>0?Z:1));
+  }
+  // LM: integrate on same side as user
+  function likeMindedShare(f, xi){
+    if (Math.abs(xi) < 1e-9) return 0.5;
+    const same = xs.map(x => (xi>=0 ? x>=0 : x<=0) ? 1 : 0);
+    return trapz(f.map((v,i)=>v*same[i]));
+  }
+
+  // ---------- TAB: Exposure & LM ----------
+  const xiEl = document.getElementById('xi'), kappaEl = document.getElementById('kappa'), hEl = document.getElementById('h');
+  function renderExposure(){
+    const xi = parseFloat(xiEl.value), kappa = parseFloat(kappaEl.value), h = parseFloat(hEl.value);
+    document.getElementById('xiVal').textContent = xi.toFixed(2);
+    document.getElementById('kappaVal').textContent = kappa.toFixed(2);
+    document.getElementById('hVal').textContent = h.toFixed(2);
+
+    const fAct = exposureDensity(xi, kappa, h);
+    const fPot = exposurePotential(xi, h);
+
+    const lmAct = likeMindedShare(fAct, xi);
+    const lmPot = likeMindedShare(fPot, xi);
+    const lmWedge = lmAct - lmPot;
+
+    document.getElementById('lmAct').textContent = `LMᵢ (actual): ${lmAct.toFixed(3)}`;
+    document.getElementById('lmPot').textContent = `LMᵢ (potential): ${lmPot.toFixed(3)}`;
+    document.getElementById('lmWedge').textContent = `ΔLM (ranking wedge): ${(lmWedge>=0?'+':'')}${lmWedge.toFixed(3)}`;
+
+    const trAct = {x: xs, y: fAct, type:'scatter', mode:'lines', name:'fᵢ(x) actual', line:{width:3, color:'#1f77b4'}};
+    const trPot = {x: xs, y: fPot, type:'scatter', mode:'lines', name:'g(x|xᵢ) potential', line:{width:2, dash:'dash', color:'#222'}};
+    Plotly.newPlot('plot-exposure', [trAct, trPot], {
+      title:`Exposure — xᵢ=${xi.toFixed(2)}, κ=${kappa.toFixed(2)}, h=${h.toFixed(2)}`,
+      xaxis:{title:'Content ideology x', range:[-1,1], zeroline:true}, yaxis:{title:'Probability density', rangemode:'tozero'},
+      legend:{orientation:'h', y:-0.2}, margin:{t:50,r:20,b:60,l:55}, template:'plotly_white'
+    }, {responsive:true});
+  }
+  xiEl.addEventListener('input', renderExposure);
+  kappaEl.addEventListener('input', renderExposure);
+  hEl.addEventListener('input', renderExposure);
+
+  // ---------- TAB: User Utility ----------
+  // match = -|x-xi|; q(x) = 1 + rho*(|x| - 0.5); U = alpha*match + beta*q - gamma
+  function q_of_x(x, rho){ return 1 + rho*(Math.abs(x) - 0.5); }
+  function utility_curve(xi, alpha, beta, gamma, rho){
+    return xs.map(x => alpha*(-Math.abs(x - xi)) + beta*q_of_x(x, rho) - gamma);
+  }
+  function p_click_from_U(U){ return U.map(u => 1/(1+Math.exp(-u))); }
+
+  const xi_u = document.getElementById('xi_u'), alpha = document.getElementById('alpha'), beta = document.getElementById('beta'),
+        rho = document.getElementById('rho'), gamma = document.getElementById('gamma');
+
+  function renderUtility(){
+    const xi = parseFloat(xi_u.value), a = parseFloat(alpha.value), b = parseFloat(beta.value),
+          r = parseFloat(rho.value), g = parseFloat(gamma.value);
+
+    document.getElementById('xi_uVal').textContent = xi.toFixed(2);
+    document.getElementById('alphaVal').textContent = a.toFixed(2);
+    document.getElementById('betaVal').textContent = b.toFixed(2);
+    document.getElementById('rhoVal').textContent = r.toFixed(2);
+    document.getElementById('gammaVal').textContent = g.toFixed(2);
+
+    const U = utility_curve(xi, a, b, g, r);
+    const P = p_click_from_U(U);
+
+    const trU = {x: xs, y: U, type:'scatter', mode:'lines', name:'Utility U(x)', line:{width:3, color:'#1f77b4'}};
+    const trP = {x: xs, y: P, type:'scatter', mode:'lines', name:'p(click)=σ(U)', line:{width:2, dash:'dot', color:'#444'}};
+
+    Plotly.newPlot('plot-utility', [trU, trP], {
+      title:`User Utility & Click Probability — xᵢ=${xi.toFixed(2)}, α=${a.toFixed(2)}, β=${b.toFixed(2)}, ρ=${r.toFixed(2)}, γ=${g.toFixed(2)}`,
+      xaxis:{title:'Content ideology x', range:[-1,1]}, yaxis:{title:'U(x) and p(click)', rangemode:'tozero'},
+      legend:{orientation:'h', y:-0.2}, margin:{t:50,r:20,b:60,l:55}, template:'plotly_white'
+    }, {responsive:true});
+  }
+  [xi_u, alpha, beta, rho, gamma].forEach(el => el.addEventListener('input', renderUtility));
+
+  // ---------- TAB: Platform Objective ----------
+  const xi_p = document.getElementById('xi_p'), kappa_p = document.getElementById('kappa_p'), h_p = document.getElementById('h_p'),
+        alpha_p = document.getElementById('alpha_p'), beta_p = document.getElementById('beta_p'), rho_p = document.getElementById('rho_p'),
+        lambda_p = document.getElementById('lambda_p');
+
+  function renderPlatform(){
+    const xi = parseFloat(xi_p.value), kap = parseFloat(kappa_p.value), h = parseFloat(h_p.value),
+          a = parseFloat(alpha_p.value), b = parseFloat(beta_p.value), r = parseFloat(rho_p.value),
+          lam = parseFloat(lambda_p.value);
+
+    document.getElementById('xi_pVal').textContent = xi.toFixed(2);
+    document.getElementById('kappa_pVal').textContent = kap.toFixed(2);
+    document.getElementById('h_pVal').textContent = h.toFixed(2);
+    document.getElementById('alpha_pVal').textContent = a.toFixed(2);
+    document.getElementById('beta_pVal').textContent = b.toFixed(2);
+    document.getElementById('rho_pVal').textContent = r.toFixed(2);
+    document.getElementById('lambda_pVal').textContent = lam.toFixed(2);
+
+    // exposure under ranking
+    const f = exposureDensity(xi, kap, h);
+    // utility & click prob
+    const U = xs.map(x => a*(-Math.abs(x - xi)) + b*q_of_x(x, r));
+    const P = U.map(u => 1/(1+Math.exp(-u)));
+    // expected clicks under exposure
+    const Eclick = trapz(P.map((p,i)=>p*f[i]));
+    // LM under exposure
+    const LM = likeMindedShare(f, xi);
+    // objective with diversity penalty
+    const Objective = Eclick - lam*Math.abs(LM - 0.5);
+
+    // Figure: show exposure f(x) and p(click) overlay
+    const trF = {x: xs, y: f, type:'scatter', mode:'lines', name:'Exposure f(x)', line:{width:3, color:'#1f77b4'}};
+    const trP = {x: xs, y: P, type:'scatter', mode:'lines', name:'p(click)=σ(U)', line:{width:2, dash:'dot', color:'#444'}};
+
+    Plotly.newPlot('plot-platform', [trF, trP], {
+      title:`Platform Objective — E[click]=${Eclick.toFixed(3)}; LM=${LM.toFixed(3)}; Objective=E[click]−λ|LM−0.5|=${Objective.toFixed(3)}`,
+      xaxis:{title:'Content ideology x', range:[-1,1]}, yaxis:{title:'density / probability', rangemode:'tozero'},
+      legend:{orientation:'h', y:-0.2}, margin:{t:60,r:20,b:60,l:55}, template:'plotly_white'
+    }, {responsive:true});
+
+    document.getElementById('platform_clicks').textContent = `E[click] = ${Eclick.toFixed(3)}`;
+    document.getElementById('platform_obj').textContent   = `Objective = ${Objective.toFixed(3)} (λ·|LM−0.5| penalty)`;
+  }
+  [xi_p, kappa_p, h_p, alpha_p, beta_p, rho_p, lambda_p].forEach(el => el.addEventListener('input', renderPlatform));
+
+  // ---------- TAB: Dynamics (animated “gif-like”) ----------
+  const x0_d = document.getElementById('x0_d'), kappa_d = document.getElementById('kappa_d'), h_d = document.getElementById('h_d'),
+        delta_d = document.getElementById('delta_d'), power_d = document.getElementById('power_d'), steps_d = document.getElementById('steps_d');
+  const timeLabel = document.getElementById('timeLabel');
+  let animTimer = null, tStep=0, trajL=[], trajR=[], framesLeft=[], framesRight=[];
+
+  function phi_extremity(x, p){ return Math.sign(x) * Math.pow(Math.abs(x), p); }
+  function stepDynamics(state){
+    // state: {xL, xR, kappa, h, delta, p}
+    const fL = exposureDensity(state.xL, state.kappa, state.h);
+    const fR = exposureDensity(state.xR, state.kappa, state.h);
+    const phiL = xs.map(x => phi_extremity(x, state.p));
+    const phiR = phiL; // same map
+    const EL = trapz(fL.map((v,i)=>v*phiL[i]));
+    const ER = trapz(fR.map((v,i)=>v*phiR[i]));
+    // update xi
+    state.xL = clamp(state.xL + state.delta * EL, -1, 1);
+    state.xR = clamp(state.xR + state.delta * ER, -1, 1);
+    return {fL, fR, xL:state.xL, xR:state.xR};
+  }
+
+  function initDynamics(){
+    const x0 = parseFloat(x0_d.value), k = parseFloat(kappa_d.value), h = parseFloat(h_d.value),
+          d = parseFloat(delta_d.value), p = parseFloat(power_d.value), T = parseInt(steps_d.value, 10);
+    document.getElementById('x0_dVal').textContent = x0.toFixed(2);
+    document.getElementById('kappa_dVal').textContent = k.toFixed(2);
+    document.getElementById('h_dVal').textContent = h.toFixed(2);
+    document.getElementById('delta_dVal').textContent = d.toFixed(2);
+    document.getElementById('power_dVal').textContent = p.toFixed(1);
+    document.getElementById('steps_dVal').textContent = T;
+
+    // reset trajectories and frames
+    trajL = [-x0]; trajR = [x0]; framesLeft = []; framesRight = []; tStep = 0; timeLabel.textContent = `t = 0`;
+
+    // first plots
+    const fL0 = exposureDensity(-x0, k, h);
+    const fR0 = exposureDensity( x0, k, h);
+
+    Plotly.newPlot('plot-dyn-left', [
+      {x: xs, y: fL0, type:'scatter', mode:'lines', name:'Left exposure', line:{width:3, color:'#d62728'}},
+      {x: [0,0], y: [0, Math.max(...fL0)*1.05], type:'scatter', mode:'lines', name:'Center', line:{dash:'dot', color:'#999'}}
+    ], {
+      title:`Left exposure — xᵢ⁰=${(-x0).toFixed(2)}`,
+      xaxis:{title:'x', range:[-1,1]}, yaxis:{title:'density', rangemode:'tozero'},
+      legend:{orientation:'h', y:-0.2}, margin:{t:50,r:20,b:60,l:55}, template:'plotly_white'
+    });
+
+    Plotly.newPlot('plot-dyn-right', [
+      {x: xs, y: fR0, type:'scatter', mode:'lines', name:'Right exposure', line:{width:3, color:'#1f77b4'}},
+      {x: [0,0], y: [0, Math.max(...fR0)*1.05], type:'scatter', mode:'lines', name:'Center', line:{dash:'dot', color:'#999'}}
+    ], {
+      title:`Right exposure — xᵢ⁰=${(x0).toFixed(2)}`,
+      xaxis:{title:'x', range:[-1,1]}, yaxis:{title:'density', rangemode:'tozero'},
+      legend:{orientation:'h', y:-0.2}, margin:{t:50,r:20,b:60,l:55}, template:'plotly_white'
+    });
+
+    // pre-generate frames (gif-like)
+    let state = {xL:-x0, xR:x0, kappa:k, h:h, delta:d, p:p};
+    for(let t=1; t<=T; t++){
+      const out = stepDynamics(state);
+      trajL.push(out.xL); trajR.push(out.xR);
+      framesLeft.push(out.fL); framesRight.push(out.fR);
     }
+  }
 
-    // content supply with homophily: g(x|xi) = (1 + h*xi*x)/2, clipped to [0, ∞)
-    function gHomophily(x, xi, h) {
-      return Math.max(0, 0.5 * (1 + h * xi * x));
-    }
+  function playDynamics(){
+    if (animTimer) return;
+    const T = parseInt(steps_d.value, 10);
+    animTimer = setInterval(()=>{
+      if (tStep >= T){ clearInterval(animTimer); animTimer=null; return; }
+      tStep += 1;
+      timeLabel.textContent = `t = ${tStep}`;
+      const fL = framesLeft[tStep-1], fR = framesRight[tStep-1];
+      const xL = trajL[tStep], xR = trajR[tStep];
 
-    // exposure density f(x) ∝ g(x|xi) * exp(-kappa * |x - xi|)
-    function exposureDensity(xi, kappa, h) {
-      const un = xs.map(x => gHomophily(x, xi, h) * Math.exp(-kappa * Math.abs(x - xi)));
-      const Z = trapz(un);
-      return un.map(v => v / (Z > 0 ? Z : 1)); // normalized
-    }
+      Plotly.react('plot-dyn-left', [
+        {x: xs, y: fL, type:'scatter', mode:'lines', name:'Left exposure', line:{width:3, color:'#d62728'}},
+        {x: [0,0], y: [0, Math.max(...fL)*1.05], type:'scatter', mode:'lines', name:'Center', line:{dash:'dot', color:'#999'}}
+      ], {
+        title:`Left exposure — xᵢᵗ=${xL.toFixed(2)}`, xaxis:{title:'x', range:[-1,1]}, yaxis:{title:'density', rangemode:'tozero'},
+        legend:{orientation:'h', y:-0.2}, margin:{t:50,r:20,b:60,l:55}, template:'plotly_white'
+      });
 
-    function exposurePotential(xi, h) {
-      // potential exposure: κ = 0 ⇒ f ∝ g(x|xi)
-      const un = xs.map(x => gHomophily(x, xi, h));
-      const Z = trapz(un);
-      return un.map(v => v / (Z > 0 ? Z : 1));
-    }
+      Plotly.react('plot-dyn-right', [
+        {x: xs, y: fR, type:'scatter', mode:'lines', name:'Right exposure', line:{width:3, color:'#1f77b4'}},
+        {x: [0,0], y: [0, Math.max(...fR)*1.05], type:'scatter', mode:'lines', name:'Center', line:{dash:'dot', color:'#999'}}
+      ], {
+        title:`Right exposure — xᵢᵗ=${xR.toFixed(2)}`, xaxis:{title:'x', range:[-1,1]}, yaxis:{title:'density', rangemode:'tozero'},
+        legend:{orientation:'h', y:-0.2}, margin:{t:50,r:20,b:60,l:55}, template:'plotly_white'
+      });
+    }, 120); // ~8 fps; tweak to taste
+  }
 
-    // LM_i: integrate over same side as user (x≥0 if xi≥0, else x≤0)
-    function likeMindedShare(f, xi) {
-      if (Math.abs(xi) < 1e-8) return 0.5; // symmetric
-      const same = xs.map(x => (xi >= 0 ? x >= 0 : x <= 0) ? 1 : 0);
-      const num = trapz(f.map((v, i) => v * same[i]));
-      return num;
-    }
+  function pauseDynamics(){ if (animTimer){ clearInterval(animTimer); animTimer=null; } }
+  function resetDynamics(){ pauseDynamics(); initDynamics(); }
 
-    // draw plot
-    function draw(xi, kappa, h) {
-      // densities
-      const fAct = exposureDensity(xi, kappa, h);
-      const fPot = exposurePotential(xi, h);
+  // wire dynamics controls
+  ['x0_d','kappa_d','h_d','delta_d','power_d','steps_d'].forEach(id=>{
+    document.getElementById(id).addEventListener('input', ()=>{ resetDynamics(); });
+  });
+  document.getElementById('playBtn').addEventListener('click', playDynamics);
+  document.getElementById('pauseBtn').addEventListener('click', pauseDynamics);
+  document.getElementById('resetBtn').addEventListener('click', resetDynamics);
 
-      // LMs
-      const lmAct = likeMindedShare(fAct, xi);
-      const lmPot = likeMindedShare(fPot, xi);
-      const lmWedge = lmAct - lmPot;
+  // ---------- Tab switching ----------
+  const tabButtons = document.querySelectorAll('.tabs button');
+  const tabs = {'exposure': 'tab-exposure','utility':'tab-utility','platform':'tab-platform','dynamics':'tab-dynamics'};
+  tabButtons.forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      tabButtons.forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      document.querySelectorAll('.tab').forEach(el=>el.classList.remove('active'));
+      document.getElementById(tabs[btn.dataset.tab]).classList.add('active');
+      // re-render current tab (ensures correct sizing)
+      if(btn.dataset.tab==='exposure'){ renderExposure(); }
+      if(btn.dataset.tab==='utility'){ renderUtility(); }
+      if(btn.dataset.tab==='platform'){ renderPlatform(); }
+      if(btn.dataset.tab==='dynamics'){ resetDynamics(); }
+    });
+  });
 
-      // traces
-      const trAct = {x: xs, y: fAct, type: 'scatter', mode: 'lines', name: 'fᵢ(x) actual',
-                     line: {width: 3}};
-      const trPot = {x: xs, y: fPot, type: 'scatter', mode: 'lines', name: 'g(x|xᵢ) potential',
-                     line: {width: 2, dash: 'dash'}};
+  // ---------- initial renders ----------
+  renderExposure();
+  renderUtility();
+  renderPlatform();
+  initDynamics();
+</script>
 
-      const layout = {
-        title: `Exposure distribution — xᵢ=${xi.toFixed(2)}, κ=${kappa.toFixed(2)}, h=${h.toFixed(2)}`,
-        xaxis: {title: 'Content ideology x', range: [-1, 1], zeroline: true},
-        yaxis: {title: 'Probability density', rangemode: 'tozero'},
-        legend: {orientation: 'h', y: -0.2},
-        margin: {t: 50, r: 20, b: 60, l: 55},
-        template: 'plotly_white'
-      };
-
-      Plotly.newPlot('plot', [trAct, trPot], layout, {responsive: true});
-
-      // stats
-      document.getElementById('lmAct').textContent =
-        `LMᵢ (actual): ${lmAct.toFixed(3)}`;
-      document.getElementById('lmPot').textContent =
-        `LMᵢ (potential): ${lmPot.toFixed(3)}`;
-      document.getElementById('lmWedge').textContent =
-        `ΔLM (ranking wedge): ${(lmWedge>=0?'+':'')}${lmWedge.toFixed(3)}`;
-    }
-
-    // wire up sliders
-    const xiEl = document.getElementById('xi');
-    const kappaEl = document.getElementById('kappa');
-    const hEl = document.getElementById('h');
-
-    function update() {
-      const xi = parseFloat(xiEl.value);
-      const kappa = parseFloat(kappaEl.value);
-      const h = parseFloat(hEl.value);
-      document.getElementById('xiVal').textContent = xi.toFixed(2);
-      document.getElementById('kappaVal').textContent = kappa.toFixed(2);
-      document.getElementById('hVal').textContent = h.toFixed(2);
-      draw(xi, kappa, h);
-    }
-
-    xiEl.addEventListener('input', update);
-    kappaEl.addEventListener('input', update);
-    hEl.addEventListener('input', update);
-
-    // initial render
-    update();
-  </script>
 </body>
 </html>
+
