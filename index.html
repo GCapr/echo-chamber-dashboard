@@ -4,7 +4,22 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>Echo‑Chamber Simulation</title>
+
+<!-- Plotly (charts) -->
 <script src="https://cdn.plot.ly/plotly-2.29.1.min.js"></script>
+
+<!-- MathJax (beautiful LaTeX rendering) -->
+<script>
+window.MathJax = {
+  tex: { inlineMath: [['\\(','\\)'], ['\\[','\\]'], ['$', '$']] },
+  svg: { fontCache: 'global' }
+};
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+
+<!-- GIF encoder (client-side) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.js"></script>
+
 <style>
   :root { --fg:#222; --muted:#666; --bg:#fff; --accent:#1f77b4; }
   body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin:24px; color:var(--fg); background:var(--bg); }
@@ -17,12 +32,22 @@
   .tab.active { display:block; }
   .row { display:grid; grid-template-columns: 1fr 3fr; gap:16px; }
   .controls { display:grid; gap:14px; align-content:start; }
-  .control { display:grid; grid-template-columns: 150px 1fr 72px; gap:12px; align-items:center; }
+  .control { display:grid; grid-template-columns: 170px 1fr 84px; gap:10px; align-items:center; }
   .control input[type="range"] { width:100%; }
   .stat { font-weight:600; margin-top:6px; }
   #plot-exposure, #plot-utility, #plot-platform, #plot-dyn-left, #plot-dyn-right { width:100%; height:480px; }
   .dyn-grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
-  .spacer { height:6px; }
+  .equation { margin:10px 0 6px; padding:8px 10px; background:#fafafa; border:1px solid #eee; border-radius:6px; }
+  .mjx-container { font-size: 110% !important; }
+  .info { margin-left:8px; font-size: 12px; padding:2px 8px; border-radius:999px; border:1px solid #ddd; background:#f7f7f7; cursor:pointer; }
+  dialog { border: none; border-radius: 10px; padding: 20px; box-shadow: 0 12px 30px rgba(0,0,0,0.18); max-width: 560px; }
+  dialog::backdrop { background: rgba(0,0,0,0.25); }
+  .modal-title { font-weight: 700; margin: 0 0 8px; }
+  .modal-close { float:right; border:none; background:#eee; border-radius:6px; padding:4px 8px; cursor:pointer; }
+  .btn { padding:6px 12px; border-radius:6px; border:1px solid #ddd; background:#f7f7f7; cursor:pointer; }
+  .btn.primary { background:#0b5fff; border-color:#0b5fff; color:#fff; }
+  .btn-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .note { color:#666; font-size:0.9rem; }
   @media (max-width: 980px){ .row, .dyn-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -30,11 +55,12 @@
 
 <h1>Echo‑Chamber Simulation</h1>
 <p class="small">
-  Core equations (all client‑side): 
-  <span style="background:#f5f5f5;border-radius:999px;padding:2px 8px;margin-left:6px;">
-    f(x) ∝ g(x)·exp(−κ·|x − xᵢ|), with g(x|xᵢ)=½(1+h·xᵢ·x), x∈[−1,1]
-  </span>
+  Core equations (rendered with LaTeX via MathJax):
 </p>
+<div class="equation">
+  $$ f_i(x) \;\propto\; g(x \mid x_i)\, e^{-\kappa\,|x - x_i|}, \quad
+     g(x \mid x_i)= \tfrac12 \big(1 + h\,x_i\,x\big), \quad x\in[-1,1] $$
+</div>
 
 <!-- Tabs -->
 <div class="tabs">
@@ -46,28 +72,39 @@
 
 <!-- ===================== TAB: Exposure & LM ===================== -->
 <section id="tab-exposure" class="tab active">
+  <div class="equation">
+    $$ LM_i(x_i) \;=\; 
+      \frac{\displaystyle \int_{\text{same side}} g(x \mid x_i)\, e^{-\kappa |x-x_i|}\, dx}
+           {\displaystyle \int_{-1}^{1} g(x \mid x_i)\, e^{-\kappa |x-x_i|}\, dx} $$
+  </div>
   <div class="row">
     <div class="controls">
       <div class="control">
-        <label>User ideology xᵢ</label>
+        <label>User ideology \(x_i\)
+          <button class="info" data-modal="m-xi">Explain</button>
+        </label>
         <input id="xi" type="range" min="-1" max="1" step="0.01" value="0.60" />
         <span id="xiVal">0.60</span>
       </div>
       <div class="control">
-        <label>Algorithm intensity κ</label>
+        <label>Algorithm intensity \(\kappa\)
+          <button class="info" data-modal="m-kappa">Explain</button>
+        </label>
         <input id="kappa" type="range" min="0" max="5" step="0.05" value="1.00" />
         <span id="kappaVal">1.00</span>
       </div>
       <div class="control">
-        <label>Homophily h</label>
+        <label>Homophily \(h\)
+          <button class="info" data-modal="m-h">Explain</button>
+        </label>
         <input id="h" type="range" min="0" max="1" step="0.01" value="0.20" />
         <span id="hVal">0.20</span>
       </div>
       <div class="stat" id="lmAct">LMᵢ (actual): …</div>
       <div class="stat" id="lmPot">LMᵢ (potential): …</div>
       <div class="stat" id="lmWedge">ΔLM (ranking wedge): …</div>
-      <p class="small">
-        LM = like‑minded share. Potential = inventory‑only (κ=0). Wedge = actual − potential.
+      <p class="note">
+        LM = like‑minded share. Potential = inventory‑only (\(\kappa=0\)). Wedge = actual − potential.
       </p>
     </div>
     <div id="plot-exposure"></div>
@@ -76,36 +113,52 @@
 
 <!-- ===================== TAB: User Utility ===================== -->
 <section id="tab-utility" class="tab">
+  <div class="equation">
+    $$ U(x) \;=\; \alpha \,\underbrace{match(x_i,x)}_{\;-\lvert x-x_i\rvert}
+      \;+\; \beta \, q(x) \;-\; \gamma \cdot cost, 
+      \quad q(x)= 1 + \rho\big(\lvert x\rvert - 0.5\big),
+      \qquad p(\text{click})=\sigma\!\big(U(x)\big) $$
+  </div>
   <div class="row">
     <div class="controls">
       <div class="control">
-        <label>User ideology xᵢ</label>
+        <label>User ideology \(x_i\)
+          <button class="info" data-modal="m-xi">Explain</button>
+        </label>
         <input id="xi_u" type="range" min="-1" max="1" step="0.01" value="0.60" />
         <span id="xi_uVal">0.60</span>
       </div>
       <div class="control">
-        <label>α (congruence)</label>
+        <label>\(\alpha\) (congruence)
+          <button class="info" data-modal="m-alpha">Explain</button>
+        </label>
         <input id="alpha" type="range" min="0" max="3" step="0.05" value="1.00" />
         <span id="alphaVal">1.00</span>
       </div>
       <div class="control">
-        <label>β (quality weight)</label>
+        <label>\(\beta\) (quality)
+          <button class="info" data-modal="m-beta">Explain</button>
+        </label>
         <input id="beta" type="range" min="0" max="3" step="0.05" value="1.00" />
         <span id="betaVal">1.00</span>
       </div>
       <div class="control">
-        <label>ρ (quality tilt)</label>
+        <label>\(\rho\) (quality tilt)
+          <button class="info" data-modal="m-rho">Explain</button>
+        </label>
         <input id="rho" type="range" min="-1" max="1" step="0.05" value="0.00" />
         <span id="rhoVal">0.00</span>
       </div>
       <div class="control">
-        <label>γ·cost (baseline)</label>
+        <label>\(\gamma\cdot cost\) (baseline)
+          <button class="info" data-modal="m-gamma">Explain</button>
+        </label>
         <input id="gamma" type="range" min="0" max="2" step="0.05" value="0.00" />
         <span id="gammaVal">0.00</span>
       </div>
-      <p class="small">
-        Utility: U(x)= α·match(xᵢ,x) + β·q(x) − γ·cost. 
-        Here match(xᵢ,x)= −|x−xᵢ|; q(x)= 1 + ρ·(|x| − 0.5). Logistic p(click)=1/(1+e^{−U}).
+      <p class="note">
+        Increase \(\alpha\) → stronger preference for like‑minded content.  
+        \(\rho<0\) makes quality peak at the center; \(\rho>0\) favors extremes.
       </p>
     </div>
     <div id="plot-utility"></div>
@@ -114,48 +167,65 @@
 
 <!-- ===================== TAB: Platform Objective ===================== -->
 <section id="tab-platform" class="tab">
+  <div class="equation">
+    $$ \mathbb{E}[\text{click}] \;=\; \int p(\text{click}\!\mid x)\, f_i(x)\,dx, \qquad
+       \text{Obj} \;=\; \mathbb{E}[\text{click}] \;-\; \lambda\, \big| LM_i - \tfrac12 \big| $$
+  </div>
   <div class="row">
     <div class="controls">
       <div class="control">
-        <label>User ideology xᵢ</label>
+        <label>User ideology \(x_i\)
+          <button class="info" data-modal="m-xi">Explain</button>
+        </label>
         <input id="xi_p" type="range" min="-1" max="1" step="0.01" value="0.60" />
         <span id="xi_pVal">0.60</span>
       </div>
       <div class="control">
-        <label>κ (ranking strength)</label>
+        <label>\(\kappa\) (ranking)
+          <button class="info" data-modal="m-kappa">Explain</button>
+        </label>
         <input id="kappa_p" type="range" min="0" max="5" step="0.05" value="1.00" />
         <span id="kappa_pVal">1.00</span>
       </div>
       <div class="control">
-        <label>h (homophily)</label>
+        <label>\(h\) (homophily)
+          <button class="info" data-modal="m-h">Explain</button>
+        </label>
         <input id="h_p" type="range" min="0" max="1" step="0.01" value="0.20" />
         <span id="h_pVal">0.20</span>
       </div>
       <div class="control">
-        <label>α (congruence)</label>
+        <label>\(\alpha\) (congruence)
+          <button class="info" data-modal="m-alpha">Explain</button>
+        </label>
         <input id="alpha_p" type="range" min="0" max="3" step="0.05" value="1.00" />
         <span id="alpha_pVal">1.00</span>
       </div>
       <div class="control">
-        <label>β (quality)</label>
+        <label>\(\beta\) (quality)
+          <button class="info" data-modal="m-beta">Explain</button>
+        </label>
         <input id="beta_p" type="range" min="0" max="3" step="0.05" value="1.00" />
         <span id="beta_pVal">1.00</span>
       </div>
       <div class="control">
-        <label>ρ (quality tilt)</label>
+        <label>\(\rho\) (quality tilt)
+          <button class="info" data-modal="m-rho">Explain</button>
+        </label>
         <input id="rho_p" type="range" min="-1" max="1" step="0.05" value="0.00" />
         <span id="rho_pVal">0.00</span>
       </div>
       <div class="control">
-        <label>λ (diversity penalty)</label>
+        <label>\(\lambda\) (diversity penalty)
+          <button class="info" data-modal="m-lambda">Explain</button>
+        </label>
         <input id="lambda_p" type="range" min="0" max="0.5" step="0.01" value="0.00" />
         <span id="lambda_pVal">0.00</span>
       </div>
       <div class="stat" id="platform_clicks">E[click] = …</div>
-      <div class="stat" id="platform_obj">Objective = E[click] − λ·|LM−0.5| = …</div>
-      <p class="small">
-        p(click)=1/(1+e^{−U(x)}), U(x)=α·(−|x−xᵢ|)+β·q(x).  
-        Objective ≈ expected clicks under ranked exposure − λ·|LM−0.5|.
+      <div class="stat" id="platform_obj">Objective = …</div>
+      <p class="note">
+        Teaching device: the \(\lambda\) term penalizes one‑sided feeds; small \(\lambda\) often reduces segregation with modest click loss.
       </p>
     </div>
     <div id="plot-platform"></div>
@@ -164,49 +234,67 @@
 
 <!-- ===================== TAB: Polarization Dynamics (animated) ===================== -->
 <section id="tab-dynamics" class="tab">
+  <div class="equation">
+    $$ x_i^{t+1} \;=\; x_i^{t} \;+\; \delta \cdot \mathbb{E}\!\left[\,
+      \phi(x) \;\middle\vert\; \text{exposure at } t \,\right], \qquad
+      \phi(x)=\operatorname{sign}(x)\cdot |x|^p $$
+  </div>
+
   <div class="controls" style="margin-bottom:8px;">
     <div class="control">
-      <label>Initial |xᵢ| (both sides)</label>
+      <label>Initial \(|x_i|\)
+        <button class="info" data-modal="m-x0">Explain</button>
+      </label>
       <input id="x0_d" type="range" min="0" max="0.9" step="0.01" value="0.40" />
       <span id="x0_dVal">0.40</span>
     </div>
     <div class="control">
-      <label>κ (ranking)</label>
+      <label>\(\kappa\) (ranking)
+        <button class="info" data-modal="m-kappa">Explain</button>
+      </label>
       <input id="kappa_d" type="range" min="0" max="5" step="0.05" value="1.50" />
       <span id="kappa_dVal">1.50</span>
     </div>
     <div class="control">
-      <label>h (homophily)</label>
+      <label>\(h\) (homophily)
+        <button class="info" data-modal="m-h">Explain</button>
+      </label>
       <input id="h_d" type="range" min="0" max="1" step="0.01" value="0.20" />
       <span id="h_dVal">0.20</span>
     </div>
     <div class="control">
-      <label>δ (update speed)</label>
+      <label>\(\delta\) (update speed)
+        <button class="info" data-modal="m-delta">Explain</button>
+      </label>
       <input id="delta_d" type="range" min="0" max="0.5" step="0.01" value="0.10" />
       <span id="delta_dVal">0.10</span>
     </div>
     <div class="control">
-      <label>p (extremity power)</label>
+      <label>\(p\) (extremity power)
+        <button class="info" data-modal="m-power">Explain</button>
+      </label>
       <input id="power_d" type="range" min="1" max="3" step="0.1" value="1.5" />
       <span id="power_dVal">1.5</span>
     </div>
     <div class="control">
-      <label>Steps (frames)</label>
+      <label>Steps (frames)
+        <button class="info" data-modal="m-steps">Explain</button>
+      </label>
       <input id="steps_d" type="range" min="10" max="200" step="5" value="80" />
       <span id="steps_dVal">80</span>
     </div>
-    <div class="control" style="grid-template-columns: 150px auto auto;">
-      <label>Controls</label>
-      <div>
-        <button id="playBtn">▶ Play</button>
-        <button id="pauseBtn">⏸ Pause</button>
-        <button id="resetBtn">⟲ Reset</button>
-      </div>
-      <span id="timeLabel">t = 0</span>
+
+    <div class="btn-row">
+      <button id="playBtn" class="btn primary">▶ Play</button>
+      <button id="pauseBtn" class="btn">⏸ Pause</button>
+      <button id="resetBtn" class="btn">⟲ Reset</button>
+      <button id="recordBtn" class="btn">⬇️ Record GIF</button>
+      <span id="timeLabel" class="note">t = 0</span>
+      <span id="gifStatus" class="note"></span>
     </div>
-    <p class="small">
-      Dynamics (illustrative): draw “extremity signal” φ(x)=sign(x)·|x|^p from exposure, update xᵢ^{t+1}=xᵢ^t + δ·E[φ(x) | exposure_t].  
-      This creates a **gif‑like** animation as frames play.
+    <p class="note">
+      The animation updates each side’s \(x_i^t\) by the expected extremity signal \(\mathbb{E}[\phi(x)]\) under the current exposure.  
+      Increase \(\kappa\) or \(\delta\) → faster drift; \(p>1\) amplifies extremes; lowering \(h\) or \(\kappa\) slows or reverses drift.
     </p>
   </div>
 
@@ -216,29 +304,95 @@
   </div>
 </section>
 
+<!-- ===================== EXPLAIN MODALS ===================== -->
+<dialog id="m-xi"><button class="modal-close" onclick="this.parentElement.close()">Close</button>
+  <div class="modal-title">User Ideology \(x_i\)</div>
+  <p>\(x_i\in[-1,1]\): negative = left‑leaning, positive = right‑leaning. Example: \(x_i=0.6\) = moderately right.</p>
+  <p><b>Intuition:</b> moves the center of what “feels congruent.”</p>
+</dialog>
+
+<dialog id="m-kappa"><button class="modal-close" onclick="this.parentElement.close()">Close</button>
+  <div class="modal-title">Algorithm Intensity \(\kappa\)</div>
+  <p>How strongly ranking prioritizes closer‑to‑user content. Larger \(\kappa\) → narrower, more personalized feed.</p>
+  <p><b>Example:</b> \(\kappa:0\to2\) makes the exposure curve tighten around \(x_i\); \(LM_i\) rises.</p>
+</dialog>
+
+<dialog id="m-h"><button class="modal-close" onclick="this.parentElement.close()">Close</button>
+  <div class="modal-title">Homophily \(h\)</div>
+  <p>How much the <i>inventory</i> (follows/pages) already tilts toward your side. \(h=0\) = neutral; \(h>0\) = more like‑minded supply.</p>
+  <p><b>Example:</b> with \(\kappa=0\), increasing \(h\) already raises \(LM_i\).</p>
+</dialog>
+
+<dialog id="m-alpha"><button class="modal-close" onclick="this.parentElement.close()">Close</button>
+  <div class="modal-title">\(\alpha\) — Weight on Congruence</div>
+  <p>How much people prefer like‑minded content. Higher \(\alpha\) → steeper dislike of distance \(|x-x_i|\).</p>
+  <p><b>Example:</b> doubling \(\alpha\) makes misaligned items much less appealing.</p>
+</dialog>
+
+<dialog id="m-beta"><button class="modal-close" onclick="this.parentElement.close()">Close</button>
+  <div class="modal-title">\(\beta\) — Weight on Quality</div>
+  <p>How much content “quality” matters in utility. If quality correlates with neutral mainstream, higher \(\beta\) balances feeds; if with extremes, it can reinforce alignment.</p>
+</dialog>
+
+<dialog id="m-rho"><button class="modal-close" onclick="this.parentElement.close()">Close</button>
+  <div class="modal-title">\(\rho\) — Quality Tilt</div>
+  <p>\(\rho&lt;0\): quality peaks at center; \(\rho&gt;0\): quality increases toward ideological extremes.</p>
+  <p><b>Example:</b> \(\rho=-0.6\) favors centrist, high‑quality reporting; \(\rho=+0.6\) favors niche/extreme.</p>
+</dialog>
+
+<dialog id="m-gamma"><button class="modal-close" onclick="this.parentElement.close()">Close</button>
+  <div class="modal-title">\(\gamma\cdot cost\) — Effort/Frictions</div>
+  <p>Captures time/effort; higher makes all content less attractive (downshifts utility curve).</p>
+</dialog>
+
+<dialog id="m-lambda"><button class="modal-close" onclick="this.parentElement.close()">Close</button>
+  <div class="modal-title">\(\lambda\) — Diversity Penalty</div>
+  <p>Platform‑side knob: small penalty for one‑sided feeds (|LM−0.5|). Larger \(\lambda\) → more diverse exposure, modest click cost.</p>
+</dialog>
+
+<dialog id="m-x0"><button class="modal-close" onclick="this.parentElement.close()">Close</button>
+  <div class="modal-title">Initial \(|x_i|\)</div>
+  <p>Starting distance from center for the left and right users in the dynamics tab. Higher → start more polarized.</p>
+</dialog>
+
+<dialog id="m-delta"><button class="modal-close" onclick="this.parentElement.close()">Close</button>
+  <div class="modal-title">\(\delta\) — Update Speed</div>
+  <p>How quickly beliefs move in response to exposure (“learning rate”). Larger \(\delta\) → faster drift.</p>
+</dialog>
+
+<dialog id="m-power"><button class="modal-close" onclick="this.parentElement.close()">Close</button>
+  <div class="modal-title">Power \(p\) — Extremity Function</div>
+  <p>\(\phi(x)=\operatorname{sign}(x)\,|x|^p\). \(p=1\) linear; \(p&gt;1\) amplifies the weight on extreme content.</p>
+</dialog>
+
+<dialog id="m-steps"><button class="modal-close" onclick="this.parentElement.close()">Close</button>
+  <div class="modal-title">Steps (Frames)</div>
+  <p>Number of animation frames. More frames produce smoother, longer “gif‑like” animations (and bigger files).</p>
+</dialog>
+
+<!-- ===================== APP LOGIC ===================== -->
 <script>
-  // ---------- Shared numeric helpers ----------
+  // ---------- Shared helpers ----------
   const N = 800;
   const xs = Array.from({length: N}, (_, i) => -1 + (2*i)/(N-1));
   function trapz(y, x=xs){ let s=0; for(let i=1;i<y.length;i++){ s += (y[i-1]+y[i])*(x[i]-x[i-1])/2; } return s; }
   function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+  function q_of_x(x, rho){ return 1 + rho*(Math.abs(x) - 0.5); }
 
-  // Supply with homophily
+  // Supply with homophily: g(x|xi) = (1 + h*xi*x)/2 (clipped at 0)
   function gHomophily(x, xi, h){ return Math.max(0, 0.5*(1 + h*xi*x)); }
 
-  // Exposure density f(x) ∝ g(x|xi)*exp(-kappa*|x-xi|)
+  // Exposure density: f(x) ∝ g(x|xi)*exp(-kappa*|x-xi|)
   function exposureDensity(xi, kappa, h){
     const un = xs.map(x => gHomophily(x, xi, h) * Math.exp(-kappa * Math.abs(x - xi)));
     const Z = trapz(un);
     return un.map(v => v / (Z>0?Z:1));
   }
-  // Potential exposure (κ=0)
   function exposurePotential(xi, h){
     const un = xs.map(x => gHomophily(x, xi, h));
     const Z = trapz(un);
     return un.map(v => v / (Z>0?Z:1));
   }
-  // LM: integrate on same side as user
   function likeMindedShare(f, xi){
     if (Math.abs(xi) < 1e-9) return 0.5;
     const same = xs.map(x => (xi>=0 ? x>=0 : x<=0) ? 1 : 0);
@@ -277,8 +431,6 @@
   hEl.addEventListener('input', renderExposure);
 
   // ---------- TAB: User Utility ----------
-  // match = -|x-xi|; q(x) = 1 + rho*(|x| - 0.5); U = alpha*match + beta*q - gamma
-  function q_of_x(x, rho){ return 1 + rho*(Math.abs(x) - 0.5); }
   function utility_curve(xi, alpha, beta, gamma, rho){
     return xs.map(x => alpha*(-Math.abs(x - xi)) + beta*q_of_x(x, rho) - gamma);
   }
@@ -329,24 +481,18 @@
     document.getElementById('rho_pVal').textContent = r.toFixed(2);
     document.getElementById('lambda_pVal').textContent = lam.toFixed(2);
 
-    // exposure under ranking
     const f = exposureDensity(xi, kap, h);
-    // utility & click prob
     const U = xs.map(x => a*(-Math.abs(x - xi)) + b*q_of_x(x, r));
     const P = U.map(u => 1/(1+Math.exp(-u)));
-    // expected clicks under exposure
     const Eclick = trapz(P.map((p,i)=>p*f[i]));
-    // LM under exposure
     const LM = likeMindedShare(f, xi);
-    // objective with diversity penalty
     const Objective = Eclick - lam*Math.abs(LM - 0.5);
 
-    // Figure: show exposure f(x) and p(click) overlay
     const trF = {x: xs, y: f, type:'scatter', mode:'lines', name:'Exposure f(x)', line:{width:3, color:'#1f77b4'}};
     const trP = {x: xs, y: P, type:'scatter', mode:'lines', name:'p(click)=σ(U)', line:{width:2, dash:'dot', color:'#444'}};
 
     Plotly.newPlot('plot-platform', [trF, trP], {
-      title:`Platform Objective — E[click]=${Eclick.toFixed(3)}; LM=${LM.toFixed(3)}; Objective=E[click]−λ|LM−0.5|=${Objective.toFixed(3)}`,
+      title:`Platform — E[click]=${Eclick.toFixed(3)}; LM=${LM.toFixed(3)}; Obj=E[click]−λ|LM−0.5|=${Objective.toFixed(3)}`,
       xaxis:{title:'Content ideology x', range:[-1,1]}, yaxis:{title:'density / probability', rangemode:'tozero'},
       legend:{orientation:'h', y:-0.2}, margin:{t:60,r:20,b:60,l:55}, template:'plotly_white'
     }, {responsive:true});
@@ -356,22 +502,19 @@
   }
   [xi_p, kappa_p, h_p, alpha_p, beta_p, rho_p, lambda_p].forEach(el => el.addEventListener('input', renderPlatform));
 
-  // ---------- TAB: Dynamics (animated “gif-like”) ----------
+  // ---------- TAB: Dynamics (animated + GIF recording) ----------
   const x0_d = document.getElementById('x0_d'), kappa_d = document.getElementById('kappa_d'), h_d = document.getElementById('h_d'),
         delta_d = document.getElementById('delta_d'), power_d = document.getElementById('power_d'), steps_d = document.getElementById('steps_d');
-  const timeLabel = document.getElementById('timeLabel');
+  const timeLabel = document.getElementById('timeLabel'), gifStatus = document.getElementById('gifStatus');
   let animTimer = null, tStep=0, trajL=[], trajR=[], framesLeft=[], framesRight=[];
 
   function phi_extremity(x, p){ return Math.sign(x) * Math.pow(Math.abs(x), p); }
   function stepDynamics(state){
-    // state: {xL, xR, kappa, h, delta, p}
     const fL = exposureDensity(state.xL, state.kappa, state.h);
     const fR = exposureDensity(state.xR, state.kappa, state.h);
-    const phiL = xs.map(x => phi_extremity(x, state.p));
-    const phiR = phiL; // same map
-    const EL = trapz(fL.map((v,i)=>v*phiL[i]));
-    const ER = trapz(fR.map((v,i)=>v*phiR[i]));
-    // update xi
+    const phi = xs.map(x => phi_extremity(x, state.p));
+    const EL = trapz(fL.map((v,i)=>v*phi[i]));
+    const ER = trapz(fR.map((v,i)=>v*phi[i]));
     state.xL = clamp(state.xL + state.delta * EL, -1, 1);
     state.xR = clamp(state.xR + state.delta * ER, -1, 1);
     return {fL, fR, xL:state.xL, xR:state.xR};
@@ -387,10 +530,8 @@
     document.getElementById('power_dVal').textContent = p.toFixed(1);
     document.getElementById('steps_dVal').textContent = T;
 
-    // reset trajectories and frames
     trajL = [-x0]; trajR = [x0]; framesLeft = []; framesRight = []; tStep = 0; timeLabel.textContent = `t = 0`;
 
-    // first plots
     const fL0 = exposureDensity(-x0, k, h);
     const fR0 = exposureDensity( x0, k, h);
 
@@ -412,7 +553,6 @@
       legend:{orientation:'h', y:-0.2}, margin:{t:50,r:20,b:60,l:55}, template:'plotly_white'
     });
 
-    // pre-generate frames (gif-like)
     let state = {xL:-x0, xR:x0, kappa:k, h:h, delta:d, p:p};
     for(let t=1; t<=T; t++){
       const out = stepDynamics(state);
@@ -446,19 +586,91 @@
         title:`Right exposure — xᵢᵗ=${xR.toFixed(2)}`, xaxis:{title:'x', range:[-1,1]}, yaxis:{title:'density', rangemode:'tozero'},
         legend:{orientation:'h', y:-0.2}, margin:{t:50,r:20,b:60,l:55}, template:'plotly_white'
       });
-    }, 120); // ~8 fps; tweak to taste
+    }, 120);
   }
-
   function pauseDynamics(){ if (animTimer){ clearInterval(animTimer); animTimer=null; } }
   function resetDynamics(){ pauseDynamics(); initDynamics(); }
 
-  // wire dynamics controls
+  // ---- GIF recording (combines both plots into one frame) ----
+  async function toImageDataURL(divId, width=640, height=480){
+    return Plotly.toImage(divId, {format:'png', width, height});
+  }
+  function loadImage(dataURL){
+    return new Promise((resolve) => { const img = new Image(); img.onload=()=>resolve(img); img.src=dataURL; });
+  }
+  async function recordGIF(){
+    pauseDynamics();
+    gifStatus.textContent = 'Recording GIF… (this may take a moment)';
+    const T = parseInt(steps_d.value, 10);
+
+    // Prepare GIF
+    const gif = new GIF({
+      workers: 2,
+      quality: 10,
+      workerScript: 'https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.worker.js'
+    });
+    const W = 1200, H = 480; // combined frame
+    const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    // Draw initial frame as t=0
+    let leftURL  = await toImageDataURL('plot-dyn-left', 600, 480);
+    let rightURL = await toImageDataURL('plot-dyn-right', 600, 480);
+    let leftImg  = await loadImage(leftURL);
+    let rightImg = await loadImage(rightURL);
+    ctx.clearRect(0,0,W,H); ctx.drawImage(leftImg, 0, 0); ctx.drawImage(rightImg, 600, 0);
+    gif.addFrame(canvas, {copy:true, delay:120});
+
+    // Add frames 1..T
+    for(let t=1; t<=T; t++){
+      // Render plots to frame t
+      const fL = framesLeft[t-1], fR = framesRight[t-1];
+      const xL = trajL[t], xR = trajR[t];
+
+      await Plotly.react('plot-dyn-left', [
+        {x: xs, y: fL, type:'scatter', mode:'lines', name:'Left exposure', line:{width:3, color:'#d62728'}},
+        {x: [0,0], y: [0, Math.max(...fL)*1.05], type:'scatter', mode:'lines', name:'Center', line:{dash:'dot', color:'#999'}}
+      ], {
+        title:`Left exposure — xᵢᵗ=${xL.toFixed(2)}`, xaxis:{title:'x', range:[-1,1]}, yaxis:{title:'density', rangemode:'tozero'},
+        legend:{orientation:'h', y:-0.2}, margin:{t:50,r:20,b:60,l:55}, template:'plotly_white'
+      });
+
+      await Plotly.react('plot-dyn-right', [
+        {x: xs, y: fR, type:'scatter', mode:'lines', name:'Right exposure', line:{width:3, color:'#1f77b4'}},
+        {x: [0,0], y: [0, Math.max(...fR)*1.05], type:'scatter', mode:'lines', name:'Center', line:{dash:'dot', color:'#999'}}
+      ], {
+        title:`Right exposure — xᵢᵗ=${xR.toFixed(2)}`, xaxis:{title:'x', range:[-1,1]}, yaxis:{title:'density', rangemode:'tozero'},
+        legend:{orientation:'h', y:-0.2}, margin:{t:50,r:20,b:60,l:55}, template:'plotly_white'
+      });
+
+      leftURL  = await toImageDataURL('plot-dyn-left', 600, 480);
+      rightURL = await toImageDataURL('plot-dyn-right', 600, 480);
+      leftImg  = await loadImage(leftURL);
+      rightImg = await loadImage(rightURL);
+      ctx.clearRect(0,0,W,H); ctx.drawImage(leftImg, 0, 0); ctx.drawImage(rightImg, 600, 0);
+      gif.addFrame(canvas, {copy:true, delay:120});
+      gifStatus.textContent = `Recording GIF… frame ${t}/${T}`;
+    }
+
+    gif.on('finished', function(blob){
+      gifStatus.textContent = 'GIF ready — download will start.';
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'polarization_dynamics.gif'; a.click();
+      URL.revokeObjectURL(url);
+      gifStatus.textContent = 'Done.';
+    });
+    gif.render();
+  }
+
+  // Wire dynamics controls
   ['x0_d','kappa_d','h_d','delta_d','power_d','steps_d'].forEach(id=>{
     document.getElementById(id).addEventListener('input', ()=>{ resetDynamics(); });
   });
   document.getElementById('playBtn').addEventListener('click', playDynamics);
   document.getElementById('pauseBtn').addEventListener('click', pauseDynamics);
   document.getElementById('resetBtn').addEventListener('click', resetDynamics);
+  document.getElementById('recordBtn').addEventListener('click', recordGIF);
 
   // ---------- Tab switching ----------
   const tabButtons = document.querySelectorAll('.tabs button');
@@ -469,21 +681,36 @@
       btn.classList.add('active');
       document.querySelectorAll('.tab').forEach(el=>el.classList.remove('active'));
       document.getElementById(tabs[btn.dataset.tab]).classList.add('active');
-      // re-render current tab (ensures correct sizing)
       if(btn.dataset.tab==='exposure'){ renderExposure(); }
       if(btn.dataset.tab==='utility'){ renderUtility(); }
       if(btn.dataset.tab==='platform'){ renderPlatform(); }
       if(btn.dataset.tab==='dynamics'){ resetDynamics(); }
+      // Ensure MathJax re-typesets if needed:
+      if (window.MathJax && window.MathJax.typesetPromise) { MathJax.typesetPromise(); }
+    });
+  });
+
+  // ---------- Explain buttons (open modals) ----------
+  document.querySelectorAll('.info').forEach(b=>{
+    b.addEventListener('click', ()=> {
+      const id = b.getAttribute('data-modal');
+      const dlg = document.getElementById(id);
+      if (dlg) dlg.showModal();
     });
   });
 
   // ---------- initial renders ----------
-  renderExposure();
-  renderUtility();
-  renderPlatform();
-  initDynamics();
+  function initAll(){
+    renderExposure();
+    renderUtility();
+    renderPlatform();
+    initDynamics();
+    if (window.MathJax && window.MathJax.typesetPromise) { MathJax.typesetPromise(); }
+  }
+  initAll();
 </script>
 
 </body>
 </html>
+
 
